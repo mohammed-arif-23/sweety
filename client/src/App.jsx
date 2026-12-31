@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Auth from './Auth'
+import Dashboard from './Dashboard'
 import { api } from './api'
 
 const sessionKey = 'sweety-session'
@@ -52,8 +53,5 @@ export default function App() {
 
   if (!session) return <Auth onLogin={login}/>
 
-  return <main className="account-screen">
-    <header><div className="brand"><span className="brand-mark">S</span> Sweety<span className="brand-dot">.</span></div><button className="primary" onClick={logout}>Log out</button></header>
-    <section className="panel"><span className="eyebrow">{session.user.role} account</span><h1>Welcome, {session.user.name}.</h1><p className="muted">You are signed in to Sweety.</p></section>
-  </main>
+  return <Dashboard key={session.user.id} session={session} logout={logout}/>
 }

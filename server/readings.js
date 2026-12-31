@@ -67,13 +67,30 @@ function duplicate(error, slot) {
   throw error
 }
 
+export function pagination(query = {}) {
+  function integer(value, fallback, max) {
+    if (value === undefined) return fallback
+    if (typeof value !== 'string' || !/^\d+$/.test(value)) fail(400, 'Invalid pagination parameters.')
+    const number = Number(value)
+    if (!Number.isSafeInteger(number) || number < 1 || number > max) fail(400, 'Invalid pagination parameters.')
+    return number
+  }
+  const page = integer(query.page, 1, 1000000)
+  const limit = integer(query.limit, 20, 100)
+  return { page, limit, offset: (page - 1) * limit }
+}
+
 export function readingRoutes(app, pool) {
   app.get('/api/readings', patientOnly, async (req, res) => {
+    const { page, limit, offset } = pagination(req.query)
     const { rows } = await pool.query(
-      'SELECT ' + fields + ' FROM readings WHERE user_id = $1 ORDER BY ' + order,
-      [req.user.id]
+      'SELECT ' + fields + ', count(*) OVER()::int AS total FROM readings WHERE user_id = $1 ORDER BY ' + order + ' LIMIT $2 OFFSET $3',
+      [req.user.id, limit, offset]
     )
-    res.json({ readings: rows })
+    const total = rows.length ? rows[0].total : Number((await pool.query(
+      'SELECT count(*) FROM readings WHERE user_id = $1', [req.user.id]
+    )).rows[0].count)
+    res.json({ readings: rows.map(({ total, ...reading }) => reading), page, limit, total, totalPages: Math.ceil(total / limit) })
   })
 
   app.post('/api/readings', patientOnly, async (req, res) => {
