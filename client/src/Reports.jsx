@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import GlucoseChart from './GlucoseChart'
 import { displayDate, slots } from './format'
 
 const periods = [['daily', 'Daily'], ['monthToDate', 'Month to date'], ['monthly', 'Previous month']]
@@ -16,6 +17,7 @@ export default function Reports({ reports }) {
     {!report.count ? <div className="empty">No readings for this period yet.</div> : <div className="stats">
       {[['Average', report.average.toFixed(1), 'mg/dl'], ['Highest', report.highest, 'mg/dl'], ['Lowest', report.lowest, 'mg/dl'], ['Readings', report.count, 'logged']].map(([label, value, unit]) => <div className="stat" key={label}><span>{label}</span><strong>{value}</strong><small>{unit}</small></div>)}
     </div>}
+    {period !== 'daily' && report.count > 0 && <GlucoseChart report={report}/>}
     {period === 'daily' && report.count > 0 && <div className="daily-slots">{Object.entries(slots).map(([key, label]) => {
       const reading = report.readings.find(item => item.slot === key)
       return <div key={key}><span>{label}</span><strong>{reading ? reading.value + ' mg/dl' : 'Not recorded'}</strong></div>
