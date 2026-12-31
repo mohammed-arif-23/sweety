@@ -1,0 +1,65 @@
+name: Verify Sweety
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sweety
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sweety
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sweety_test
+      JWT_SECRET: ci-only-secret-not-used-outside-disposable-workflow
+      PORT: 4000
+      CLIENT_ORIGIN: http://localhost:5173
+      APP_TIME_ZONE: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - run: npm run build
+      - name: Create isolated test database
+        run: docker exec ${{ job.services.postgres.id }} createdb -U postgres sweety_test
+      - run: npm run test:integration
+      - run: npm run db:setup
+      - run: npm run db:seed
+      - run: npx playwright install --with-deps chromium
+      - name: Start app and capture screenshots
+        run: |
+          npm start > server.log 2>&1 &
+          npm run dev:client -- --host 127.0.0.1 > client.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:5173/api/health
+          mkdir -p screenshots
+          npx playwright test tests/screenshots.spec.js --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweety-live-screenshots
+          path: |
+            screenshots/
+            server.log
+            client.log
+          if-no-files-found: warn
